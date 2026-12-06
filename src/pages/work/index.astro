@@ -1,0 +1,33 @@
+---
+import Base from '../../layouts/Base.astro';
+import WorkIndex from '../../components/WorkIndex.astro';
+import Featured from '../../components/Featured.astro';
+import { getWork } from '../../lib/site';
+
+const work = await getWork();
+const featured = work.filter((w) => w.data.featured);
+const rest = work.filter((w) => !w.data.featured);
+---
+
+<Base title="작업" description="운영 중인 서비스, 개인용 도구, 실험 프로젝트">
+  <section class="wrap page">
+    <h1>작업</h1>
+    <Featured work={featured} />
+    <div class="rest"><WorkIndex work={rest} /></div>
+  </section>
+</Base>
+
+<style>
+  .page { padding-top: clamp(40px, 6vw, 88px); }
+  .rest { margin-top: clamp(48px, 6vw, 88px); }
+  h1 {
+    margin: 10px 0 18px;
+    font-family: var(--display);
+    font-weight: 650;
+    font-size: clamp(44px, 7vw, 104px);
+    letter-spacing: -.045em;
+    line-height: 1;
+  }
+  .lede { max-width: 560px; color: var(--ink-2); margin: 0 0 clamp(36px, 5vw, 64px); }
+  .lede .mono { text-transform: none; color: var(--ink); }
+</style>

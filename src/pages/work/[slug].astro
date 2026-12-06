@@ -1,0 +1,206 @@
+---
+import { render } from 'astro:content';
+import Base from '../../layouts/Base.astro';
+import Shot from '../../components/Shot.astro';
+import { getWork, getLog, host, pad2, ymd } from '../../lib/site';
+
+// 관련 기록에 사이트에서 쓴 글(DB)도 나와야 해서 요청 때 그린다
+export const prerender = false;
+
+const all = await getWork();
+const idx = all.findIndex((x) => x.id === Astro.params.slug);
+if (idx < 0) return Astro.rewrite('/404');
+const w = all[idx];
+const prev = all[idx - 1];
+const next = all[idx + 1] ?? all[0];
+const { Content } = await render(w);
+const logs = (await getLog()).filter((p) => p.data.work.includes(w.id));
+const d = w.data;
+const ym = (x: Date) => `${x.getFullYear()}.${pad2(x.getMonth() + 1)}`;
+---
+
+<Base title={d.title} description={d.summary} image={d.cover}>
+  <article style={`--tone:${d.tone}`}>
+    <header class="wrap head">
+      <h1 style={`view-transition-name:w-${w.id}`}>{d.title}</h1>
+    </header>
+
+    <div class="plate wrap">
+      <div class="plate-in">
+        <span class="mono">{host(d.url)}</span>
+        {d.cover ? (
+          <span class="plate-pic" data-kind={d.shot}><Shot src={d.cover} kind={d.shot} alt={`${d.title} 화면`} eager /></span>
+        ) : (
+          <span class="plate-word">{d.en}</span>
+        )}
+      </div>
+    </div>
+
+    <div class="wrap body">
+      <dl class="facts">
+        <div><dt class="mono">기간</dt><dd>{ym(d.started)}{ym(d.started) !== ym(d.updated) && ` — ${ym(d.updated)}`}</dd></div>
+        <div><dt class="mono">기술 스택</dt><dd>{d.stack.join(', ')}</dd></div>
+        {(d.repo || d.video) && (
+          <div class="links">
+            {d.repo && <a class="u" href={d.repo} target="_blank" rel="noopener">GitHub ↗</a>}
+            {d.video && <a class="u" href={d.video} target="_blank" rel="noopener">Demo ↗</a>}
+          </div>
+        )}
+        {d.url && (
+          <a class="open" href={d.url} target="_blank" rel="noopener">
+            <span>{host(d.url)}</span><span aria-hidden="true">↗</span>
+          </a>
+        )}
+      </dl>
+
+      <div class="text">
+        {d.problem && <p class="problem">{d.problem}</p>}
+        <p class="summary">{d.problem && <span class="arrow" aria-hidden="true">→ </span>}{d.summary}</p>
+        {(d.facts ?? []).length > 0 && <ul class="chips">{(d.facts ?? []).map((x) => <li>{x}</li>)}</ul>}
+        <div class="prose"><Content /></div>
+
+        {logs.length > 0 && (
+          <section class="logs">
+            <h2 class="mono">관련 기록</h2>
+            <ol>
+              {logs.map((p) => (
+                <li>
+                  <a href={`/log/${p.id}`}>
+                    <time class="mono">{ymd(p.data.date)}</time>
+                    <span class="u">{p.data.title}</span>
+                  </a>
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}
+      </div>
+    </div>
+
+    <nav class="wrap pager" aria-label="다른 작업">
+      {prev ? <a href={`/work/${prev.id}`}><span class="mono">←</span><b>{prev.data.title}</b></a> : <span />}
+      <a href={`/work/${next.id}`} class="nx"><span class="mono">→</span><b>{next.data.title}</b></a>
+    </nav>
+  </article>
+</Base>
+
+<style>
+  .head { padding-top: clamp(40px, 6vw, 88px); }
+  h1 {
+    width: fit-content;
+    margin: 14px 0 0;
+    font-family: var(--display);
+    font-weight: 650;
+    font-size: clamp(48px, 9vw, 150px);
+    line-height: 1;
+    letter-spacing: -.05em;
+  }
+  .en { margin: 10px 0 0; font-family: var(--display); font-size: clamp(18px, 2vw, 26px); color: var(--mute); }
+
+  .plate { margin-top: clamp(32px, 4vw, 56px); }
+  .plate-in {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    aspect-ratio: 21 / 8;
+    min-height: 220px;
+    padding: clamp(16px, 2vw, 28px);
+    color: #fff;
+    background-color: var(--tone);
+    background-image: radial-gradient(circle, rgb(255 255 255 / .2) 1.1px, transparent 1.4px);
+    background-size: 11px 11px;
+    overflow: hidden;
+  }
+  .plate-in .mono { color: rgb(255 255 255 / .85); text-transform: none; }
+  .plate-in:has(.plate-pic) { aspect-ratio: 16 / 9; }
+  .plate-pic {
+    position: absolute;
+    left: 10%; right: 10%; top: 12%; bottom: -1px;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+  }
+  .plate-pic :global(.desktop) { width: 100%; }
+  .plate-pic[data-kind='mobile'] { bottom: -25%; }
+  .plate-pic[data-kind='icon'] { top: 14%; bottom: 14%; }
+  .plate-pic[data-kind='icon'] :global(.icon), .plate-pic[data-kind='icon'] :global(img) { height: 100%; width: auto; }
+  .plate-word {
+    font-family: var(--display);
+    font-weight: 650;
+    font-size: clamp(56px, 12vw, 210px);
+    line-height: .8;
+    letter-spacing: -.05em;
+    white-space: nowrap;
+  }
+
+  .body {
+    display: grid;
+    grid-template-columns: repeat(12, 1fr);
+    gap: var(--gap);
+    margin-top: clamp(32px, 4vw, 56px);
+  }
+  .facts { grid-column: 1 / span 3; margin: 0; align-self: start; position: sticky; top: 80px; }
+  .facts > div { padding: 12px 0; border-top: 1px solid var(--line); }
+  .facts dt { margin-bottom: 4px; }
+  .facts dd { margin: 0; font-size: 14.5px; }
+  .facts .links { display: flex; gap: 18px; font-size: 14.5px; }
+  .open {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 18px;
+    padding: 14px 16px;
+    background: var(--ink);
+    color: var(--paper);
+    font-weight: 600;
+    transition: background-color .3s;
+  }
+  .open:hover { background: var(--tone); color: #fff; }
+  .open span:last-child { transition: transform .3s var(--ease); }
+  .open:hover span:last-child { transform: translate(3px, -3px); }
+
+  .text { grid-column: 5 / -1; }
+  .problem { margin: 0 0 10px; max-width: 720px; font-size: 17px; line-height: 1.6; color: var(--mute); }
+  .arrow { color: var(--tone); }
+  .chips { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: -16px 0 44px; padding: 0; }
+  .chips li { font-family: var(--mono); font-size: 12px; padding: 4px 11px; border: 1px solid var(--line); border-radius: 99px; color: var(--ink-2); }
+  .summary {
+    margin: 0 0 40px;
+    max-width: 720px;
+    font-family: var(--display);
+    font-weight: 600;
+    font-size: clamp(22px, 2.4vw, 32px);
+    line-height: 1.45;
+    letter-spacing: -.02em;
+  }
+
+  .logs { margin-top: 56px; max-width: 640px; }
+  .logs h2 { margin: 0 0 8px; font-weight: 400; }
+  .logs ol { list-style: none; margin: 0; padding: 0; border-left: 1px solid var(--line); }
+  .logs li a { display: flex; gap: 16px; align-items: baseline; padding: 10px 0 10px 18px; position: relative; }
+  .logs li a::before {
+    content: '';
+    position: absolute;
+    left: -4px; top: 18px;
+    width: 7px; height: 7px;
+    border-radius: 50%;
+    background: var(--tone);
+  }
+
+  .pager {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    margin-top: clamp(64px, 8vw, 120px);
+    border-top: 1px solid var(--ink);
+  }
+  .pager a { display: flex; flex-direction: column; gap: 4px; padding: 18px 0; }
+  .pager .nx { text-align: right; align-items: flex-end; }
+  .pager b { font-family: var(--display); font-weight: 650; font-size: clamp(20px, 2.4vw, 32px); letter-spacing: -.03em; }
+  .pager a:hover b { text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 1px; }
+
+  @media (max-width: 900px) {
+    .facts { grid-column: 1 / -1; position: static; display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--gap); }
+    .open { grid-column: 1 / -1; }
+    .text { grid-column: 1 / -1; margin-top: 24px; }
+  }
+</style>

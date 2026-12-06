@@ -1,0 +1,97 @@
+---
+export const prerender = false;
+import Base from '../layouts/Base.astro';
+import DotField from '../components/DotField.astro';
+import WorkIndex from '../components/WorkIndex.astro';
+import Featured from '../components/Featured.astro';
+import { getWork, getLog, ymd } from '../lib/site';
+
+const work = await getWork();
+const featured = work.filter((w) => w.data.featured);
+const rest = work.filter((w) => !w.data.featured);
+const log = await getLog();
+---
+
+<Base>
+  <section class="hero">
+    <h1 class="sr">Still, I am developer.</h1>
+    <DotField />
+    <div class="sig wrap">
+      <p class="who">
+        <span class="name">임세준 (Lim Se Jun)</span>
+        <span class="now">KCC에서 인사 AI 에이전트를 만들고, 퇴근 후엔 혼자 서비스를 만듭니다.</span>
+      </p>
+      <a class="mono u" href="#work">↓</a>
+    </div>
+  </section>
+
+  <section id="work" class="wrap block">
+    <header class="section-head">
+      <h2>작업</h2>
+      <span class="mono">{work.length}</span>
+    </header>
+    <Featured work={featured} />
+    <div class="rest"><WorkIndex work={rest} /></div>
+  </section>
+
+  {log.length > 0 && (
+    <section class="wrap block">
+      <header class="section-head">
+        <h2>기록</h2>
+        <a class="mono u" href="/log">→</a>
+      </header>
+      <ul class="posts">
+        {log.slice(0, 5).map((p) => (
+          <li>
+            <a href={`/log/${p.id}`}>
+              <time class="mono" datetime={p.data.date.toISOString()}>{ymd(p.data.date)}</time>
+              <span class="t">{p.data.title}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )}
+</Base>
+
+<style>
+  .hero {
+    position: relative;
+    height: calc(82svh - 56px);
+    min-height: 460px;
+    max-height: 900px;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    color: var(--ink);
+    overflow: hidden;
+    border-bottom: 1px solid var(--line);
+  }
+  .sig {
+    position: relative;
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    padding-bottom: 20px;
+    pointer-events: none;
+  }
+  .sig a { pointer-events: auto; font-size: 14px; }
+  .who { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; margin: 0; }
+  .name { font-family: var(--display); font-weight: 600; font-size: 15px; letter-spacing: -.01em; }
+  .now { font-size: 14.5px; color: var(--ink-2); }
+
+  .block { padding-top: clamp(56px, 7vw, 104px); }
+  .rest { margin-top: clamp(48px, 6vw, 88px); }
+
+  .posts { list-style: none; margin: 0; padding: 0; }
+  .posts a {
+    display: grid;
+    grid-template-columns: 110px 1fr;
+    column-gap: var(--gap);
+    align-items: baseline;
+    padding: 16px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  .posts .t { font-family: var(--display); font-weight: 550; font-size: 19px; letter-spacing: -.02em; }
+  .posts a:hover .t { text-decoration: underline; text-underline-offset: 5px; text-decoration-thickness: 1px; }
+</style>

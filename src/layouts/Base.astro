@@ -1,0 +1,170 @@
+---
+import '../styles/global.css';
+import { ClientRouter } from 'astro:transitions';
+import Palette from '../components/Palette.astro';
+import Player from '../components/Player.astro';
+import { NAV, GITHUB } from '../lib/site';
+
+interface Props {
+  title?: string;
+  description?: string;
+  image?: string;
+}
+
+const { title, image = '/og.png', description = '임세준(Lim Se Jun)의 서비스, 도구, 개발 기록' } = Astro.props;
+const fullTitle = title ? `${title} — stillim` : 'stillim · 임세준(Lim Se Jun)';
+const path = Astro.url.pathname;
+const year = new Date().getFullYear();
+// Umami 방문 통계. 서버 .env 의 PUBLIC_UMAMI_ID 가 있을 때만 붙는다 (nginx 가 /umami/ 를 Umami 로 넘긴다)
+const umami = import.meta.env.PUBLIC_UMAMI_ID;
+---
+
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{fullTitle}</title>
+    <meta name="description" content={description} />
+    <meta property="og:title" content={fullTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="stillim.dev" />
+    <meta property="og:url" content={new URL(Astro.url.pathname, Astro.site)} />
+    <meta property="og:image" content={new URL(image, Astro.site)} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="theme-color" content="#eeece6" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#12110f" media="(prefers-color-scheme: dark)" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <ClientRouter />
+    {umami && <script is:inline defer src="/umami/script.js" data-website-id={umami} data-host-url="/umami" data-domains="stillim.dev"></script>}
+  </head>
+  <body>
+    <header class="top wrap">
+      <a href="/" class="mark" aria-label="stillim 홈">
+        <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+        stillim
+      </a>
+      <nav aria-label="주 메뉴">
+        {NAV.map((n) => (
+          <a href={n.href} class:list={['u', { on: path.startsWith(n.href) }]}>{n.label}</a>
+        ))}
+      </nav>
+      <div class="right">
+        <Player />
+        <button class="find" type="button" data-palette-open aria-label="검색 열기">
+          <kbd data-mod>Ctrl</kbd><kbd>K</kbd>
+        </button>
+      </div>
+    </header>
+
+    <main>
+      <slot />
+    </main>
+
+    <footer class="foot wrap">
+      <div class="big" aria-hidden="true">stillim<span>.dev</span></div>
+      <div class="cols">
+        <p class="mono">© {year} Lim Se Jun</p>
+        <p class="mono links">
+          <a class="u" href={GITHUB} rel="me">GitHub ↗</a>
+          <a class="u" href="#top" onclick="window.scrollTo({top:0,behavior:'smooth'});return false">↑</a>
+        </p>
+      </div>
+    </footer>
+
+    <Palette />
+  </body>
+</html>
+
+<style>
+  .top {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    height: 56px;
+    background: color-mix(in srgb, var(--paper) 86%, transparent);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    border-bottom: 1px solid transparent;
+    transition: border-color .3s;
+    view-transition-name: top;
+  }
+  :global(html[data-scrolled]) .top { border-bottom-color: var(--line); }
+
+  .mark {
+    justify-self: start;
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    font-family: var(--display);
+    font-weight: 650;
+    font-size: 19px;
+    letter-spacing: -.03em;
+  }
+  .dots { display: grid; grid-template-columns: repeat(3, 4px); gap: 2px; }
+  .dots i { width: 4px; height: 4px; border-radius: 50%; background: currentColor; opacity: .25; transition: opacity .3s; }
+  .dots i:nth-child(1) { opacity: 1; }
+  .mark:hover .dots i { opacity: 1; }
+  .mark:hover .dots i:nth-child(2) { transition-delay: .06s; }
+  .mark:hover .dots i:nth-child(3) { transition-delay: .12s; }
+
+  nav { display: flex; gap: clamp(14px, 2.4vw, 32px); font-size: 14.5px; }
+  nav a { color: var(--ink-2); }
+  nav a.on { color: var(--ink); background-size: 100% 1px; }
+
+  .right { justify-self: end; display: flex; align-items: center; gap: 14px; }
+  .find {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font: inherit;
+    font-size: 13px;
+    color: var(--ink-2);
+    background: none;
+    border: 0;
+    padding: 6px 0;
+    cursor: pointer;
+  }
+  .find:hover { color: var(--ink); }
+
+  @media (max-width: 640px) {
+    .top { grid-template-columns: auto 1fr auto; gap: 14px; }
+    nav { justify-content: center; gap: 14px; font-size: 14px; }
+    .find kbd { display: none; }
+    .find::after { content: '⌕'; font-size: 20px; line-height: 1; }
+  }
+
+  .foot { margin-top: clamp(80px, 12vw, 160px); padding-bottom: 24px; }
+  .big {
+    font-family: var(--display);
+    font-weight: 650;
+    font-size: clamp(64px, 17vw, 260px);
+    line-height: .8;
+    letter-spacing: -.055em;
+    margin-left: -.04em;
+    padding-bottom: .12em;
+    border-bottom: 1px solid var(--ink);
+  }
+  .big span { color: var(--line); }
+  .cols { display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding-top: 14px; }
+  .cols p { margin: 0; }
+  .links { display: flex; gap: 18px; }
+  .links a { color: var(--ink-2); }
+</style>
+
+<script>
+  const root = document.documentElement;
+  const onScroll = () => root.toggleAttribute('data-scrolled', scrollY > 8);
+  addEventListener('scroll', onScroll, { passive: true });
+  document.addEventListener('astro:page-load', () => {
+    onScroll();
+    if (/Mac|iPhone|iPad/.test(navigator.platform)) {
+      document.querySelectorAll('[data-mod]').forEach((k) => (k.textContent = '⌘'));
+    }
+  });
+</script>

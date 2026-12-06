@@ -1,0 +1,186 @@
+---
+import { getWork, getLog, NAV, STATUS, KIND, host } from '../lib/site';
+
+const work = await getWork();
+const log = await getLog({ withDb: false });
+
+const items = [
+  ...work.map((w) => ({
+    t: w.data.title,
+    s: w.data.en,
+    k: KIND[w.data.kind],
+    meta: w.data.url ? host(w.data.url) : STATUS[w.data.status],
+    href: w.data.url ?? `/work/${w.id}`,
+    ext: Boolean(w.data.url),
+    tone: w.data.tone,
+  })),
+  ...NAV.map((n) => ({ t: n.label, s: n.href, k: '페이지', meta: n.href, href: n.href, ext: false, tone: '' })),
+  ...log.slice(0, 8).map((p) => ({ t: p.data.title, s: p.data.summary, k: '기록', meta: '', href: `/log/${p.id}`, ext: false, tone: '' })),
+];
+---
+
+<dialog class="palette" aria-label="검색" transition:persist="palette">
+  <div class="box" tabindex="-1">
+    <label class="field">
+      <input type="text" placeholder="검색" autocomplete="off" spellcheck="false" />
+    </label>
+    <ul role="listbox"></ul>
+  </div>
+</dialog>
+
+<script type="application/json" id="palette-data" set:html={JSON.stringify(items)} />
+
+<style>
+  .palette {
+    width: min(620px, calc(100vw - 24px));
+    margin: 14vh auto auto;
+    max-height: calc(100dvh - 14vh - 16px);
+    overflow: hidden;
+    padding: 0;
+    border: 1px solid var(--ink);
+    background: var(--paper);
+    color: var(--ink);
+    border-radius: 2px;
+    box-shadow: 8px 8px 0 color-mix(in srgb, var(--ink) 14%, transparent);
+  }
+  .palette::backdrop { background: color-mix(in srgb, var(--paper) 55%, transparent); backdrop-filter: blur(3px); }
+  .palette[open] { animation: drop .28s var(--ease); }
+  @keyframes drop { from { opacity: 0; transform: translateY(-8px); } }
+
+  .box:focus { outline: none; }
+  .box { display: flex; flex-direction: column; max-height: inherit; }
+  .field { flex: none; display: flex; align-items: center; gap: 14px; padding: 16px 18px; border-bottom: 1px solid var(--line); }
+  .field .mono { color: var(--ink); }
+  input {
+    flex: 1;
+    border: 0;
+    outline: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    font-size: 17px;
+  }
+  input::placeholder { color: var(--mute); }
+
+  ul { list-style: none; margin: 0; padding: 6px; flex: 1; min-height: 0; max-height: 52vh; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; }
+  @media (max-width: 640px) {
+    .palette { margin-top: 12px; max-height: calc(100dvh - 24px); }
+    ul { max-height: none; }
+  }
+  ul :global(li) {
+    display: grid;
+    grid-template-columns: 10px 1fr auto;
+    align-items: center;
+    gap: 12px;
+    padding: 9px 12px;
+    cursor: pointer;
+    border-radius: 2px;
+  }
+  ul :global(li .sw) { width: 8px; height: 8px; border-radius: 50%; background: var(--tone, var(--line)); }
+  ul :global(li b) { font-weight: 600; }
+  ul :global(li small) { color: var(--mute); margin-left: 8px; font-size: 13px; }
+  ul :global(li .mono) { font-size: 11px; text-transform: none; }
+  ul :global(li[aria-selected='true']) { background: var(--ink); color: var(--paper); }
+  ul :global(li[aria-selected='true'] small), ul :global(li[aria-selected='true'] .mono) { color: color-mix(in srgb, var(--paper) 60%, transparent); }
+  ul :global(.empty) { padding: 22px 12px; color: var(--mute); font-size: 14px; }
+
+  .hint { display: flex; gap: 18px; margin: 0; padding: 10px 18px; border-top: 1px solid var(--line); text-transform: none; }
+  @media (max-width: 640px) { .hint { display: none; } }
+</style>
+
+<script>
+  import { navigate } from 'astro:transitions/client';
+
+  type Item = { t: string; s: string; k: string; meta: string; href: string; ext: boolean; tone: string };
+
+  const dlg = document.querySelector<HTMLDialogElement>('dialog.palette')!;
+  const input = dlg.querySelector('input')!;
+  const list = dlg.querySelector('ul')!;
+  const items: Item[] = JSON.parse(document.getElementById('palette-data')!.textContent!);
+
+  // 한글 초성 검색: "ㄹㄸ" → 라떼
+  const CHO = 'ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ';
+  const chosung = (s: string) =>
+    [...s].map((c) => {
+      const code = c.charCodeAt(0) - 0xac00;
+      return code >= 0 && code < 11172 ? CHO[Math.floor(code / 588)] : c;
+    }).join('');
+  const norm = (s: string) => s.toLowerCase().replace(/\s+/g, '');
+  const index = items.map((it) => {
+    const text = norm(`${it.t} ${it.s} ${it.k}`);
+    return { it, text, cho: chosung(text) };
+  });
+
+  let shown: Item[] = [];
+  let sel = 0;
+
+  function render() {
+    const q = norm(input.value);
+    shown = q ? index.filter((x) => x.text.includes(q) || x.cho.includes(q)).map((x) => x.it) : items;
+    sel = Math.min(sel, Math.max(0, shown.length - 1));
+    list.innerHTML = '';
+    if (!shown.length) {
+      list.innerHTML = '<li class="empty">검색 결과가 없습니다.</li>';
+      return;
+    }
+    shown.forEach((it, i) => {
+      const li = document.createElement('li');
+      li.setAttribute('role', 'option');
+      li.setAttribute('aria-selected', String(i === sel));
+      if (it.tone) li.style.setProperty('--tone', it.tone);
+      li.innerHTML = `<span class="sw"></span><span><b></b><small></small></span><span class="mono"></span>`;
+      li.querySelector('b')!.textContent = it.t;
+      li.querySelector('small')!.textContent = it.k;
+      li.querySelector('.mono')!.textContent = it.ext ? `${it.meta} ↗` : it.meta;
+      // 터치 스크롤 중에 생기는 가짜 마우스 이벤트로 선택이 튀지 않게, 진짜 마우스일 때만
+      li.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse') select(i); });
+      li.addEventListener('click', () => go(it));
+      list.append(li);
+    });
+  }
+
+  function select(i: number) {
+    if (i === sel) return;
+    sel = i;
+    list.querySelectorAll('li').forEach((li, j) => li.setAttribute('aria-selected', String(j === sel)));
+    list.children[sel]?.scrollIntoView({ block: 'nearest' });
+  }
+
+  function go(it: Item) {
+    dlg.close();
+    if (it.ext) window.open(it.href, '_blank', 'noopener');
+    else navigate(it.href);
+  }
+
+  function open() {
+    input.value = '';
+    sel = 0;
+    render();
+    dlg.showModal();
+    // 휴대폰에서는 키보드가 목록을 가리므로 바로 띄우지 않는다
+    if (matchMedia('(pointer: fine)').matches) input.focus();
+    else dlg.querySelector<HTMLElement>('.box')!.focus();
+  }
+
+  input.addEventListener('input', () => { sel = 0; render(); });
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown') { e.preventDefault(); select(Math.min(sel + 1, shown.length - 1)); }
+    if (e.key === 'ArrowUp') { e.preventDefault(); select(Math.max(sel - 1, 0)); }
+    if (e.key === 'Enter' && shown[sel] && !e.isComposing) { e.preventDefault(); go(shown[sel]); }
+  });
+  dlg.addEventListener('click', (e) => { if (e.target === dlg) dlg.close(); });
+
+  document.addEventListener('keydown', (e) => {
+    const typing = e.target instanceof HTMLElement && e.target.closest('input, textarea, [contenteditable]');
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      dlg.open ? dlg.close() : open();
+    } else if (e.key === '/' && !typing && !dlg.open) {
+      e.preventDefault();
+      open();
+    }
+  });
+  document.addEventListener('click', (e) => {
+    if (e.target instanceof Element && e.target.closest('[data-palette-open]')) open();
+  });
+</script>

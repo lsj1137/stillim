@@ -1,0 +1,102 @@
+---
+import { render } from 'astro:content';
+import Base from '../../layouts/Base.astro';
+import { getLog, getWork, ymd } from '../../lib/site';
+import { isAdmin } from '../../lib/auth';
+import { renderMarkdown } from '../../lib/md';
+
+export const prerender = false;
+
+const admin = isAdmin(Astro.cookies);
+const log = await getLog({ drafts: admin });
+const i = log.findIndex((x) => x.id === decodeURIComponent(Astro.params.slug ?? ''));
+if (i < 0) return Astro.rewrite('/404');
+const p = log[i];
+const newer = log[i - 1];
+const older = log[i + 1];
+
+// 파일 글은 Astro가 렌더링, 사이트에서 쓴 글은 마크다운을 직접 HTML로
+let Content: any = null;
+let html = '';
+let headings: { depth: number; slug: string; text: string }[] = [];
+if (p.entry) {
+  const r = await render(p.entry);
+  Content = r.Content;
+  headings = r.headings;
+} else {
+  const r = await renderMarkdown(p.body ?? '');
+  html = r.html;
+  headings = r.headings;
+}
+const work = (await getWork()).filter((w) => p.data.work.includes(w.id));
+const minutes = Math.max(1, Math.round(((p.entry?.body ?? p.body) ?? '').length / 500));
+const toc = headings.filter((h) => h.depth === 2);
+---
+
+<Base title={p.data.title} description={p.data.summary}>
+  <article class="wrap post">
+    <header>
+      <p class="mono">
+        <a class="u" href="/log">기록</a> / {ymd(p.data.date)} / {minutes}분
+        {p.data.draft && <span class="draft"> / 임시저장</span>}
+        {admin && p.source === 'db' && <> / <a class="u" href={`/log/write?slug=${encodeURIComponent(p.id)}`}>수정</a></>}
+      </p>
+      <h1>{p.data.title}</h1>
+      <p class="sum">{p.data.summary}</p>
+    </header>
+
+    <aside class="side">
+      {work.length > 0 && (
+        <div>
+          <p class="mono">관련 작업</p>
+          {work.map((w) => (
+            <a class="w" href={`/work/${w.id}`} style={`--tone:${w.data.tone}`}><i></i>{w.data.title}</a>
+          ))}
+        </div>
+      )}
+      {toc.length > 1 && (
+        <div>
+          <p class="mono">목차</p>
+          {toc.map((h) => <a class="u" href={`#${h.slug}`}>{h.text}</a>)}
+        </div>
+      )}
+    </aside>
+
+    <div class="prose">{Content ? <Content /> : <Fragment set:html={html} />}</div>
+
+    <nav class="pager" aria-label="다른 글">
+      {older ? <a href={`/log/${older.id}`}><span class="mono">←</span><b>{older.data.title}</b></a> : <span />}
+      {newer ? <a class="nx" href={`/log/${newer.id}`}><span class="mono">→</span><b>{newer.data.title}</b></a> : <span />}
+    </nav>
+  </article>
+</Base>
+
+<style>
+  .post { display: grid; grid-template-columns: repeat(12, 1fr); gap: var(--gap); padding-top: clamp(40px, 6vw, 88px); }
+  header { grid-column: 1 / -1; max-width: 980px; margin-bottom: clamp(32px, 5vw, 64px); }
+  h1 {
+    margin: 14px 0 18px;
+    font-family: var(--display);
+    font-weight: 650;
+    font-size: clamp(36px, 5.6vw, 84px);
+    line-height: 1.12;
+    letter-spacing: -.04em;
+  }
+  .draft { color: #b4532a; }
+  .sum { margin: 0; font-size: 18px; color: var(--ink-2); }
+  .side { grid-column: 1 / span 3; display: flex; flex-direction: column; gap: 28px; align-self: start; position: sticky; top: 80px; }
+  .side p { margin: 0 0 8px; }
+  .side a { display: flex; align-items: center; gap: 8px; width: fit-content; font-size: 14.5px; padding: 2px 0; color: var(--ink-2); }
+  .side a:hover { color: var(--ink); }
+  .w i { width: 7px; height: 7px; border-radius: 50%; background: var(--tone); }
+  .prose { grid-column: 5 / span 7; }
+  .pager { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; margin-top: clamp(64px, 8vw, 120px); border-top: 1px solid var(--ink); }
+  .pager a { display: flex; flex-direction: column; gap: 4px; padding: 18px 0; }
+  .pager .nx { text-align: right; align-items: flex-end; }
+  .pager b { font-family: var(--display); font-weight: 650; font-size: 22px; letter-spacing: -.03em; }
+  .pager a:hover b { text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 1px; }
+  @media (max-width: 900px) {
+    .side { grid-column: 1 / -1; position: static; flex-direction: row; flex-wrap: wrap; }
+    .prose { grid-column: 1 / -1; }
+  }
+</style>

@@ -1,0 +1,85 @@
+---
+import Base from '../layouts/Base.astro';
+import { isAdmin } from '../lib/auth';
+
+export const prerender = false;
+
+const admin = isAdmin(Astro.cookies);
+const next = Astro.url.searchParams.get('next') || '/log';
+---
+
+<Base title="관리">
+  <section class="wrap box">
+    {admin ? (
+      <>
+        <h1>로그인되어 있어요</h1>
+        <p class="links">
+          <a class="u" href="/log/write">새 글 쓰기 →</a>
+          <a class="u" href="/log">기록 →</a>
+          <button type="button" class="u" data-logout>로그아웃</button>
+        </p>
+      </>
+    ) : (
+      <form data-login data-next={next}>
+        <h1>관리자</h1>
+        <input type="password" name="password" placeholder="비밀번호" autocomplete="current-password" required />
+        <button type="submit">들어가기</button>
+        <p class="err" role="alert"></p>
+      </form>
+    )}
+  </section>
+</Base>
+
+<style>
+  .box { max-width: 420px; margin: 0 auto; padding-top: clamp(80px, 14vw, 180px); }
+  h1 { margin: 0 0 24px; font-family: var(--display); font-weight: 650; font-size: 40px; letter-spacing: -.04em; }
+  form { display: flex; flex-direction: column; gap: 10px; }
+  input {
+    font: inherit;
+    font-size: 16px;
+    padding: 14px 16px;
+    color: var(--ink);
+    background: var(--paper-2);
+    border: 1px solid var(--line);
+    border-radius: 2px;
+    outline: 0;
+  }
+  input:focus { border-color: var(--ink); }
+  button[type='submit'] {
+    font: inherit;
+    font-weight: 600;
+    padding: 14px;
+    color: var(--paper);
+    background: var(--ink);
+    border: 0;
+    border-radius: 2px;
+    cursor: pointer;
+  }
+  .err { min-height: 1.4em; margin: 4px 0 0; color: #b4532a; font-size: 14px; }
+  .links { display: flex; gap: 22px; flex-wrap: wrap; }
+  .links button { font: inherit; color: var(--ink-2); background: none; border: 0; padding: 0; cursor: pointer; }
+</style>
+
+<script>
+  import { navigate } from 'astro:transitions/client';
+
+  document.addEventListener('astro:page-load', () => {
+    const form = document.querySelector<HTMLFormElement>('form[data-login]');
+    form?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const err = form.querySelector('.err')!;
+      err.textContent = '';
+      const res = await fetch('/api/login', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ password: new FormData(form).get('password') }),
+      });
+      if (res.ok) navigate(form.dataset.next || '/log');
+      else err.textContent = (await res.json().catch(() => ({}))).error ?? '로그인하지 못했어요.';
+    });
+    document.querySelector('[data-logout]')?.addEventListener('click', async () => {
+      await fetch('/api/login', { method: 'DELETE' });
+      navigate('/');
+    });
+  });
+</script>

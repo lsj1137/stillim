@@ -1,0 +1,287 @@
+---
+import Base from '../../layouts/Base.astro';
+import { isAdmin } from '../../lib/auth';
+import { getPost } from '../../lib/db';
+import { getWork } from '../../lib/site';
+
+export const prerender = false;
+
+if (!isAdmin(Astro.cookies)) {
+  return Astro.redirect(`/admin?next=${encodeURIComponent(Astro.url.pathname + Astro.url.search)}`);
+}
+
+const slug = Astro.url.searchParams.get('slug');
+const post = slug ? getPost(slug) : null;
+const work = await getWork();
+const init = {
+  id: post?.id ?? null,
+  slug: post?.slug ?? '',
+  title: post?.title ?? '',
+  summary: post?.summary ?? '',
+  body: post?.body ?? '',
+  work: post?.work ?? [],
+  draft: post?.draft ?? true,
+};
+---
+
+<Base title={post ? `수정 — ${post.title}` : '새 글'}>
+  <form class="editor" data-editor>
+    <div class="bar wrap">
+      <a class="u mono" href="/log">← 기록</a>
+      <span class="state mono" data-state>{post ? (post.draft ? '임시저장된 글' : '공개된 글') : '새 글'}</span>
+      <div class="actions">
+        {post && <button type="button" class="ghost danger" data-delete>삭제</button>}
+        <button type="button" class="ghost" data-image>이미지</button>
+        <button type="button" class="ghost" data-save="draft">임시저장</button>
+        <button type="button" class="solid" data-save="publish">공개하기</button>
+      </div>
+    </div>
+
+    <div class="meta wrap">
+      <input class="title" name="title" placeholder="제목" value={init.title} autocomplete="off" />
+      <input class="summary" name="summary" placeholder="한 줄 요약 (목록에 보여요)" value={init.summary} autocomplete="off" />
+      <div class="row">
+        <label class="slug mono">/log/<input name="slug" placeholder="주소 (비우면 제목으로)" value={init.slug} autocomplete="off" /></label>
+        <div class="tags" role="group" aria-label="관련 작업">
+          {work.map((w) => (
+            <label style={`--tone:${w.data.tone}`}>
+              <input type="checkbox" name="work" value={w.id} checked={init.work.includes(w.id)} />
+              <span>{w.data.title}</span>
+            </label>
+          ))}
+        </div>
+      </div>
+    </div>
+
+    <div class="tabs wrap mono" role="tablist">
+      <button type="button" data-tab="write" aria-selected="true">쓰기</button>
+      <button type="button" data-tab="preview" aria-selected="false">미리보기</button>
+    </div>
+
+    <div class="panes wrap" data-pane="write">
+      <textarea name="body" placeholder="마크다운으로 쓰세요. 이미지는 끌어다 놓거나 붙여넣으면 올라가요." spellcheck="false">{init.body}</textarea>
+      <div class="preview prose" data-preview></div>
+    </div>
+
+    <input type="file" accept="image/*" hidden data-file />
+    <p class="msg mono" role="status" data-msg></p>
+  </form>
+  <script type="application/json" id="editor-init" set:html={JSON.stringify(init)} />
+</Base>
+
+<style>
+  .editor { padding-bottom: 40px; }
+  .bar {
+    position: sticky;
+    top: 56px;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    height: 56px;
+    background: var(--paper);
+    border-bottom: 1px solid var(--line);
+  }
+  .state { flex: 1; text-transform: none; }
+  .actions { display: flex; gap: 8px; }
+  .actions button {
+    font: inherit;
+    font-size: 13.5px;
+    padding: 8px 14px;
+    border-radius: 2px;
+    cursor: pointer;
+  }
+  .ghost { color: var(--ink-2); background: none; border: 1px solid var(--line); }
+  .ghost:hover { color: var(--ink); border-color: var(--ink-2); }
+  .danger:hover { color: #b4532a; border-color: #b4532a; }
+  .solid { color: var(--paper); background: var(--ink); border: 1px solid var(--ink); font-weight: 600; }
+
+  .meta { display: flex; flex-direction: column; gap: 6px; padding-top: 40px; }
+  .meta input { font: inherit; color: var(--ink); background: none; border: 0; outline: 0; padding: 0; }
+  .title { font-family: var(--display) !important; font-weight: 650 !important; font-size: clamp(32px, 4.4vw, 60px) !important; letter-spacing: -.04em; }
+  .summary { font-size: 18px !important; color: var(--ink-2) !important; }
+  .meta input::placeholder { color: var(--line); }
+  .row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; margin-top: 14px; }
+  .slug { display: inline-flex; align-items: center; text-transform: none; }
+  .slug input { font-family: var(--mono) !important; font-size: 12px !important; min-width: 220px; color: var(--ink-2) !important; }
+  .tags { display: flex; flex-wrap: wrap; gap: 6px; }
+  .tags label { cursor: pointer; }
+  .tags input { position: absolute; opacity: 0; pointer-events: none; }
+  .tags span {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    font-size: 12.5px;
+    color: var(--mute);
+    border: 1px solid var(--line);
+    border-radius: 99px;
+  }
+  .tags span::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--line); }
+  .tags input:checked + span { color: var(--ink); border-color: var(--ink-2); }
+  .tags input:checked + span::before { background: var(--tone); }
+  .tags input:focus-visible + span { outline: 1.5px solid var(--ink); }
+
+  .tabs { display: none; gap: 18px; padding-top: 20px; }
+  .tabs button { font: inherit; text-transform: none; color: var(--mute); background: none; border: 0; padding: 0; cursor: pointer; }
+  .tabs [aria-selected='true'] { color: var(--ink); text-decoration: underline; text-underline-offset: 5px; }
+
+  .panes { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap); margin-top: 28px; }
+  textarea {
+    min-height: 62vh;
+    padding: 20px;
+    font-family: var(--mono);
+    font-size: 14px;
+    line-height: 1.8;
+    color: var(--ink);
+    background: var(--paper-2);
+    border: 1px solid var(--line);
+    border-radius: 2px;
+    resize: vertical;
+    outline: 0;
+  }
+  textarea:focus { border-color: var(--ink-2); }
+  textarea.drop { border-color: var(--ink); border-style: dashed; }
+  .preview { padding: 4px 4px 4px 12px; max-width: none; overflow-wrap: anywhere; }
+  .preview :global(img) { max-width: 100%; height: auto; }
+  .msg { min-height: 1.4em; margin: 14px 0 0; text-transform: none; }
+  .msg.err { color: #b4532a; }
+
+  @media (max-width: 900px) {
+    .tabs { display: flex; }
+    .panes { grid-template-columns: 1fr; }
+    [data-pane='write'] .preview, [data-pane='preview'] textarea { display: none; }
+    .actions button { padding: 7px 10px; }
+    .state { display: none; }
+  }
+</style>
+
+<script>
+  import { navigate } from 'astro:transitions/client';
+
+  document.addEventListener('astro:page-load', () => {
+    const form = document.querySelector<HTMLFormElement>('form[data-editor]');
+    if (!form) return;
+    const init = JSON.parse(document.getElementById('editor-init')!.textContent!);
+    const body = form.querySelector('textarea')!;
+    const preview = form.querySelector<HTMLElement>('[data-preview]')!;
+    const msg = form.querySelector<HTMLElement>('[data-msg]')!;
+    const panes = form.querySelector<HTMLElement>('.panes')!;
+    let id: number | null = init.id;
+    let dirty = false;
+
+    const say = (t: string, err = false) => { msg.textContent = t; msg.classList.toggle('err', err); };
+
+    // 미리보기: 입력을 멈추면 서버에서 마크다운을 그려 온다
+    let pt = 0;
+    const refresh = async () => {
+      const res = await fetch('/api/preview', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ body: body.value }),
+      });
+      if (res.ok) preview.innerHTML = (await res.json()).html;
+    };
+    form.addEventListener('input', () => {
+      dirty = true;
+      clearTimeout(pt);
+      pt = window.setTimeout(refresh, 300);
+    });
+    refresh();
+
+    form.querySelectorAll<HTMLButtonElement>('[data-tab]').forEach((t) =>
+      t.addEventListener('click', () => {
+        form.querySelectorAll('[data-tab]').forEach((x) => x.setAttribute('aria-selected', String(x === t)));
+        panes.dataset.pane = t.dataset.tab!;
+      }),
+    );
+
+    // 이미지: 끌어다 놓기, 붙여넣기, 버튼
+    const insert = (text: string) => {
+      const { selectionStart: a, selectionEnd: b, value } = body;
+      body.value = value.slice(0, a) + text + value.slice(b);
+      body.selectionStart = body.selectionEnd = a + text.length;
+      body.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    const upload = async (file: File) => {
+      say(`${file.name} 올리는 중…`);
+      const fd = new FormData();
+      fd.append('file', file);
+      const res = await fetch('/api/upload', { method: 'POST', body: fd });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) return say(j.error ?? '이미지를 올리지 못했어요.', true);
+      insert(`\n![${file.name.replace(/\.[^.]+$/, '')}](${j.url})\n`);
+      say('이미지를 넣었어요.');
+    };
+    body.addEventListener('dragover', (e) => { e.preventDefault(); body.classList.add('drop'); });
+    body.addEventListener('dragleave', () => body.classList.remove('drop'));
+    body.addEventListener('drop', (e) => {
+      e.preventDefault();
+      body.classList.remove('drop');
+      [...(e.dataTransfer?.files ?? [])].filter((f) => f.type.startsWith('image/')).forEach(upload);
+    });
+    body.addEventListener('paste', (e) => {
+      const files = [...(e.clipboardData?.files ?? [])].filter((f) => f.type.startsWith('image/'));
+      if (files.length) { e.preventDefault(); files.forEach(upload); }
+    });
+    const picker = form.querySelector<HTMLInputElement>('[data-file]')!;
+    form.querySelector('[data-image]')!.addEventListener('click', () => picker.click());
+    picker.addEventListener('change', () => { [...(picker.files ?? [])].forEach(upload); picker.value = ''; });
+
+    // 저장
+    const save = async (publish: boolean, go = true) => {
+      const fd = new FormData(form);
+      say('저장하는 중…');
+      const res = await fetch('/api/posts', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          id,
+          title: fd.get('title'),
+          summary: fd.get('summary'),
+          slug: fd.get('slug'),
+          body: body.value,
+          work: fd.getAll('work'),
+          draft: !publish,
+        }),
+      });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) return say(j.error ?? '저장하지 못했어요.', true);
+      id = j.id;
+      dirty = false;
+      (form.elements.namedItem('slug') as HTMLInputElement).value = j.slug;
+      form.querySelector('[data-state]')!.textContent = publish ? '공개된 글' : '임시저장된 글';
+      say(publish ? '공개했어요.' : '임시저장했어요.');
+      history.replaceState(history.state, '', `/log/write?slug=${encodeURIComponent(j.slug)}`);
+      if (go && publish) navigate(`/log/${encodeURIComponent(j.slug)}`);
+    };
+    form.querySelector('[data-save="draft"]')!.addEventListener('click', () => save(false));
+    form.querySelector('[data-save="publish"]')!.addEventListener('click', () => save(true));
+    form.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        save(form.querySelector('[data-state]')!.textContent === '공개된 글', false);
+      }
+    });
+    form.addEventListener('submit', (e) => e.preventDefault());
+
+    form.querySelector('[data-delete]')?.addEventListener('click', async () => {
+      if (!id || !confirm('이 글을 지울까요? 되돌릴 수 없어요.')) return;
+      const res = await fetch(`/api/posts?id=${id}`, { method: 'DELETE' });
+      if (res.ok) { dirty = false; navigate('/log'); }
+      else say('지우지 못했어요.', true);
+    });
+
+    // 저장 안 하고 나가려 하면 확인
+    const guard = (e: Event) => { if (dirty) { e.preventDefault(); (e as BeforeUnloadEvent).returnValue = ''; } };
+    addEventListener('beforeunload', guard);
+    const leave = (e: Event) => {
+      if (dirty && !confirm('저장하지 않은 내용이 있어요. 나갈까요?')) e.preventDefault();
+    };
+    document.addEventListener('astro:before-preparation', leave);
+    document.addEventListener('astro:after-swap', () => {
+      removeEventListener('beforeunload', guard);
+      document.removeEventListener('astro:before-preparation', leave);
+    }, { once: true });
+  });
+</script>

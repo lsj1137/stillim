@@ -1,0 +1,66 @@
+---
+// 상단 BGM 버튼. 페이지를 옮겨도 끊기지 않게 transition:persist로 유지한다.
+---
+
+<button class="player" type="button" aria-pressed="false" aria-label="배경음악 재생" title="stillim — 122 BPM" transition:persist="bgm">
+  <span class="bars" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+  <span class="label mono">BGM</span>
+</button>
+
+<style>
+  .player {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    height: 28px;
+    padding: 0 10px 0 9px;
+    color: var(--ink-2);
+    background: none;
+    border: 1px solid var(--line);
+    border-radius: 99px;
+    cursor: pointer;
+    transition: color .2s, border-color .2s, background-color .2s;
+  }
+  .player:hover { color: var(--ink); border-color: var(--ink-2); }
+  .player[aria-pressed='true'] { color: var(--paper); background: var(--ink); border-color: var(--ink); }
+  .label { color: inherit; font-size: 10.5px; letter-spacing: .06em; }
+
+  .bars { display: flex; align-items: flex-end; gap: 2px; height: 11px; }
+  .bars i { width: 2px; height: 30%; background: currentColor; border-radius: 1px; }
+  .bars i:nth-child(2) { height: 60%; }
+  .bars i:nth-child(3) { height: 45%; }
+  .bars i:nth-child(4) { height: 75%; }
+  [aria-pressed='true'] .bars i { animation: eq .98s ease-in-out infinite; }
+  [aria-pressed='true'] .bars i:nth-child(2) { animation-delay: -.25s; }
+  [aria-pressed='true'] .bars i:nth-child(3) { animation-delay: -.6s; }
+  [aria-pressed='true'] .bars i:nth-child(4) { animation-delay: -.4s; }
+  @keyframes eq {
+    0%, 100% { height: 25%; }
+    50% { height: 100%; }
+  }
+
+  @media (max-width: 640px) {
+    .label { display: none; }
+    .player { padding: 0 8px; }
+  }
+</style>
+
+<script>
+  import type { Bgm } from '../scripts/bgm';
+
+  let bgm: Bgm | null = null;
+  const btn = document.querySelector<HTMLButtonElement>('button.player')!;
+
+  btn.addEventListener('click', async () => {
+    if (!bgm) {
+      const { Bgm } = await import('../scripts/bgm');
+      bgm = new Bgm();
+      (window as any).__bgm = bgm;
+    }
+    const on = !bgm.playing;
+    btn.setAttribute('aria-pressed', String(on));
+    btn.setAttribute('aria-label', on ? '배경음악 정지' : '배경음악 재생');
+    on ? bgm.play() : bgm.pause();
+    dispatchEvent(new CustomEvent('bgm:state', { detail: on }));
+  });
+</script>

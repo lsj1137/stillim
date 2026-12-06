@@ -1,0 +1,264 @@
+---
+// dots(../dots)의 규칙을 따른다: 점은 고정된 격자 위에 있고, 움직이지 않는다. 바뀌는 건 밝기뿐.
+// 글자는 stillim.dev → still I’m dev → Still, I am developer. 순서로 바뀐다.
+---
+
+<canvas class="dotfield" aria-hidden="true"></canvas>
+
+<style>
+  .dotfield { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+</style>
+
+<script>
+  const LEVELS = 12;
+  const FONT = (px: number) => `650 ${px}px Geist, sans-serif`;
+
+  // [글자(줄 배열), 머무는 시간(초)]
+  const STAGES: [string[], number][] = [
+    [['stillim.dev'], 2.6],
+    [['still I’m dev'], 1.6],
+    [['Still, I am', 'developer.'], 5.5],
+  ];
+  const MORPH = 1.6; // 한 번 바뀌는 데 걸리는 시간
+  const FADE = 0.55; // 점 하나가 바뀌는 시간
+
+  // 페이지를 옮길 때마다 새로 붙이고, 떠날 때 정리한다
+  let cleanups: (() => void)[] = [];
+  document.addEventListener('astro:before-swap', () => { cleanups.forEach((f) => f()); cleanups = []; });
+  document.addEventListener('astro:page-load', () => {
+    document.querySelectorAll<HTMLCanvasElement>('canvas.dotfield').forEach((c) => cleanups.push(init(c)));
+  });
+
+  function init(canvas: HTMLCanvasElement) {
+    const ctx = canvas.getContext('2d')!;
+    const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    let w = 0, h = 0, dpr = 1, gap = 10, cols = 0, rows = 0;
+    let masks: Float32Array[] = [];
+    let delay = new Float32Array(0);
+    let ink = '#161512';
+    const ptr = { x: -9999, y: -9999, on: 0 };
+    let raf = 0, visible = true, t0 = -1, alive = true;
+    // BGM이 나오면 아래에서 막대가 올라오는 스펙트럼 (dots의 오디오 모드처럼 가운데가 저음, 양끝이 고음)
+    const GROUP = 3; // 막대 하나 = 점 2열 + 빈 1열
+    let vis = 0;
+    let freq: Uint8Array | null = null;
+    let bars = new Float32Array(0), peaks = new Float32Array(0), fall = new Float32Array(0);
+
+    function spectrum() {
+      const bgm = (window as any).__bgm;
+      vis += ((bgm?.playing ? 1 : 0) - vis) * 0.05;
+      const n = Math.ceil(cols / GROUP);
+      if (bars.length !== n) { bars = new Float32Array(n); peaks = new Float32Array(n); fall = new Float32Array(n); }
+      if (vis < 0.005 || !bgm) { bars.fill(0); peaks.fill(0); return; }
+      const an: AnalyserNode = bgm.analyser;
+      if (!freq || freq.length !== an.frequencyBinCount) freq = new Uint8Array(an.frequencyBinCount);
+      an.getByteFrequencyData(freq);
+      const binHz = an.context.sampleRate / 2 / freq.length;
+      for (let b = 0; b < n; b++) {
+        const pos = Math.abs(((b + 0.5) / n) * 2 - 1); // 0 = 가운데, 1 = 양끝
+        const hz = 45 * Math.pow(14000 / 45, pos);
+        const k = Math.min(freq.length - 2, Math.floor(hz / binHz));
+        let v = (freq[k] + freq[k + 1]) / 510;
+        v = Math.pow(Math.max(0, (v - 0.22) / 0.78), 1.3) * (0.9 + pos * 0.7);
+        const target = Math.min(1, v) * vis;
+        bars[b] += (target - bars[b]) * (target > bars[b] ? 0.6 : 0.16);
+        if (bars[b] >= peaks[b]) { peaks[b] = bars[b]; fall[b] = 0; }
+        else { fall[b] += 0.0012; peaks[b] = Math.max(0, peaks[b] - fall[b]); }
+      }
+    }
+
+    function makeCanvas() {
+      const off = document.createElement('canvas');
+      off.width = cols; off.height = rows;
+      const o = off.getContext('2d', { willReadFrequently: true })!;
+      o.textBaseline = 'alphabetic';
+      o.fillStyle = '#000';
+      return o;
+    }
+
+    function metrics(o: CanvasRenderingContext2D, lines: string[], px: number) {
+      o.font = FONT(px);
+      const ms = lines.map((l) => o.measureText(l));
+      const asc = Math.max(...ms.map((m) => m.actualBoundingBoxAscent));
+      const desc = Math.max(...ms.map((m) => m.actualBoundingBoxDescent));
+      const lh = asc + desc * 0.6 + px * 0.12;
+      return { width: Math.max(...ms.map((m) => m.width)), asc, desc, lh, height: asc + lh * (lines.length - 1) + desc };
+    }
+
+    // 가로 88%, 세로 60% 안에 들어가는 가장 큰 크기
+    function fit(o: CanvasRenderingContext2D, lines: string[]) {
+      const m = metrics(o, lines, 100);
+      return 100 * Math.min((cols * 0.88) / m.width, (rows * 0.6) / m.height);
+    }
+
+    function draw(lines: string[], px: number, left?: number) {
+      const o = makeCanvas();
+      const m = metrics(o, lines, px);
+      const x = left ?? (cols - m.width) / 2;
+      let y = (rows - m.height) / 2 + m.asc - rows * 0.03;
+      for (const line of lines) {
+        o.fillText(line, x, y);
+        y += m.lh;
+      }
+      const px4 = o.getImageData(0, 0, cols, rows).data;
+      const mask = new Float32Array(cols * rows);
+      for (let i = 0; i < mask.length; i++) mask[i] = px4[i * 4 + 3] / 255;
+      return mask;
+    }
+
+    function build() {
+      const r = canvas.getBoundingClientRect();
+      dpr = Math.min(devicePixelRatio || 1, 2);
+      w = r.width; h = r.height;
+      canvas.width = Math.round(w * dpr);
+      canvas.height = Math.round(h * dpr);
+      gap = w < 640 ? 5 : 10;
+      cols = Math.ceil(w / gap) + 1;
+      rows = Math.ceil(h / gap) + 1;
+      ink = getComputedStyle(canvas).color || ink;
+
+      // 앞의 두 단계는 같은 크기·같은 왼쪽 끝을 써서 "still"은 그대로 두고 "im"만 "I’m"으로 바뀌게 한다
+      const o = makeCanvas();
+      const [a, b, c0] = STAGES.map((s) => s[0]);
+      // 세로로 긴 화면에서는 마지막 문장을 세 줄로
+      const c = w < h ? ['Still,', 'I am', 'developer.'] : c0;
+      const px = Math.min(fit(o, a), fit(o, b));
+      const left = (cols - metrics(o, b, px).width) / 2;
+      masks = [draw(a, px, left), draw(b, px, left), draw(c, fit(o, c))];
+
+      // 점마다 바뀌는 시점: 왼쪽에서 오른쪽으로, 약간 흩어지게
+      delay = new Float32Array(cols * rows);
+      for (let j = 0; j < rows; j++) {
+        for (let i = 0; i < cols; i++) {
+          const n = Math.sin(i * 12.9898 + j * 78.233) * 43758.5453;
+          delay[j * cols + i] = (i / cols) * (MORPH - FADE) * 0.8 + (n - Math.floor(n)) * (MORPH - FADE) * 0.2;
+        }
+      }
+    }
+
+    const total = STAGES.reduce((s, [, hold]) => s + hold + MORPH, 0);
+
+    // 지금 어느 단계에서 어느 단계로 넘어가는 중인지
+    function phase(t: number) {
+      let s = t % total;
+      for (let i = 0; i < STAGES.length; i++) {
+        const hold = STAGES[i][1];
+        if (s < hold) return { from: i, to: i, p: 0 };
+        s -= hold;
+        if (s < MORPH) return { from: i, to: (i + 1) % STAGES.length, p: s };
+        s -= MORPH;
+      }
+      return { from: 0, to: 0, p: 0 };
+    }
+
+    const smooth = (x: number) => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
+    const paths = Array.from({ length: LEVELS }, () => new Path2D());
+
+    function frame(ms: number) {
+      if (t0 < 0) t0 = ms;
+      const t = (ms - t0) / 1000;
+      const ph = still ? { from: 0, to: 0, p: 0 } : phase(t);
+      const A = masks[ph.from], B = masks[ph.to];
+
+      for (let i = 0; i < LEVELS; i++) paths[i] = new Path2D();
+      const r = gap * 0.13 + 0.55;
+      const reach = Math.max(110, w * 0.09);
+      ptr.on += ((ptr.x > -999 ? 1 : 0) - ptr.on) * 0.08;
+      spectrum();
+      const maxH = rows * 0.3;
+
+      for (let j = 0; j < rows; j++) {
+        const y = j * gap + gap / 2;
+        for (let i = 0; i < cols; i++) {
+          const x = i * gap + gap / 2;
+          const k = j * cols + i;
+          // 바탕: 아주 느린 두 겹의 물결
+          let a = 0.1 + 0.04 * Math.sin(i * 0.11 + t * 0.5) * Math.cos(j * 0.09 - t * 0.35);
+          // 글자: 이전 단계와 다음 단계를 점마다 다른 시점에 섞는다
+          let m = A[k];
+          if (A !== B) {
+            const f = smooth((ph.p - delay[k]) / FADE);
+            m = A[k] + (B[k] - A[k]) * f;
+            // 바뀌는 순간 살짝 밝아져서 물결이 지나가는 것처럼 보인다
+            if (A[k] !== B[k]) a += f * (1 - f) * 1.2;
+          }
+          // 음악이 나오면 글자를 더 밝게 해서 막대 위로 떠 보이게 한다
+          a += m * (0.62 + 0.18 * Math.sin(t * 0.9 - i * 0.025)) * (1 + vis * 0.35);
+          // 스펙트럼 막대
+          if (vis > 0.005 && m < 0.3 && i % GROUP !== GROUP - 1) {
+            const b = Math.floor(i / GROUP);
+            const up = rows - 1 - j;
+            const hgt = bars[b] * maxH;
+            if (up < hgt) a += 0.14 + 0.24 * (up / Math.max(1, hgt));
+            else if (up === Math.round(peaks[b] * maxH) && peaks[b] > 0.02) a += 0.42 * vis;
+          }
+          // 커서 근처는 밝아진다
+          const dx = x - ptr.x, dy = y - ptr.y;
+          const d2 = dx * dx + dy * dy;
+          if (d2 < reach * reach) {
+            const f = 1 - Math.sqrt(d2) / reach;
+            a += f * f * 0.55 * ptr.on;
+          }
+          const lv = Math.min(LEVELS - 1, Math.round(Math.min(1, a) * (LEVELS - 1)));
+          if (lv > 0) {
+            paths[lv].moveTo(x + r, y);
+            paths[lv].arc(x, y, r, 0, Math.PI * 2);
+          }
+        }
+      }
+
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = ink;
+      for (let i = 1; i < LEVELS; i++) {
+        ctx.globalAlpha = i / (LEVELS - 1);
+        ctx.fill(paths[i]);
+      }
+      ctx.globalAlpha = 1;
+      if (alive && (!still || vis > 0.005) && visible) raf = requestAnimationFrame(frame);
+    }
+
+    function start() {
+      if (!masks.length) return;
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(frame);
+    }
+
+    const host = canvas.parentElement!;
+    host.addEventListener('pointermove', (e) => {
+      const r = canvas.getBoundingClientRect();
+      ptr.x = e.clientX - r.left;
+      ptr.y = e.clientY - r.top;
+      if (still) start();
+    });
+    host.addEventListener('pointerleave', () => { ptr.x = ptr.y = -9999; if (still) start(); });
+
+    const io = new IntersectionObserver(([en]) => {
+      visible = en.isIntersecting;
+      if (visible) start();
+    });
+    io.observe(canvas);
+
+    let rt = 0;
+    const ro = new ResizeObserver(() => {
+      clearTimeout(rt);
+      rt = window.setTimeout(() => { build(); start(); }, 80);
+    });
+    ro.observe(canvas);
+
+    const scheme = matchMedia('(prefers-color-scheme: dark)');
+    const onScheme = () => { build(); start(); };
+    scheme.addEventListener('change', onScheme);
+    document.fonts.load(FONT(40)).catch(() => {}).finally(() => { if (alive) { build(); start(); } });
+
+    return () => {
+      alive = false;
+      cancelAnimationFrame(raf);
+      clearTimeout(rt);
+      io.disconnect();
+      ro.disconnect();
+      scheme.removeEventListener('change', onScheme);
+    };
+  }
+</script>

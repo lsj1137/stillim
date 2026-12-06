@@ -1,0 +1,41 @@
+---
+// 작업의 실제 화면. desktop은 브라우저 창, mobile은 폰, icon은 앱 아이콘으로 감싼다.
+interface Props {
+  src: string;
+  kind: 'desktop' | 'mobile' | 'icon';
+  alt?: string;
+  eager?: boolean;
+}
+const { src, kind, alt = '', eager = false } = Astro.props;
+---
+
+<span class:list={['shot', kind]}>
+  {kind === 'desktop' && <span class="bar" aria-hidden="true"><i></i><i></i><i></i></span>}
+  <img src={src} alt={alt} loading={eager ? 'eager' : 'lazy'} decoding="async" />
+</span>
+
+<style>
+  .shot { display: block; overflow: hidden; }
+  img { display: block; width: 100%; height: auto; }
+
+  .desktop {
+    border-radius: 6px 6px 0 0;
+    background: #fff;
+    box-shadow: 0 24px 60px -12px rgb(0 0 0 / .45), 0 0 0 1px rgb(0 0 0 / .08);
+  }
+  .bar { display: flex; gap: 5px; padding: 7px 9px; background: #ecebe8; }
+  .bar i { width: 7px; height: 7px; border-radius: 50%; background: #c9c6bf; }
+
+  .mobile {
+    height: 100%;
+    width: auto;
+    aspect-ratio: 390 / 844;
+    border: 5px solid #111;
+    border-radius: 28px;
+    background: #111;
+    box-shadow: 0 24px 60px -12px rgb(0 0 0 / .5);
+  }
+  .mobile img { height: 100%; object-fit: cover; object-position: top; border-radius: 23px; }
+
+  .icon { width: 100%; filter: drop-shadow(0 24px 40px rgb(0 0 0 / .45)); }
+</style>

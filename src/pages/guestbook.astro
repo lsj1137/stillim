@@ -1,0 +1,138 @@
+---
+import Base from '../layouts/Base.astro';
+import { isAdmin } from '../lib/auth';
+import { listGuestbook } from '../lib/db';
+import { dbDate, ymd } from '../lib/site';
+
+export const prerender = false;
+
+const admin = isAdmin(Astro.cookies);
+const entries = listGuestbook();
+---
+
+<Base title="방명록" description="다녀간 흔적을 남겨 주세요.">
+  <section class="wrap page">
+    <h1>방명록<sup class="mono">{entries.length}</sup></h1>
+
+    <form class="write" data-guestbook>
+      <input name="name" placeholder="이름" maxlength="20" autocomplete="nickname" required />
+      <textarea name="message" placeholder="남기고 싶은 말" maxlength="500" rows="3" required></textarea>
+      <input class="hp" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" />
+      <div class="send">
+        <span class="mono count" data-count>0 / 500</span>
+        <span class="err" role="alert" data-err></span>
+        <button type="submit">남기기</button>
+      </div>
+    </form>
+
+    <ol class="list">
+      {entries.map((e) => (
+        <li>
+          <div class="who">
+            <b>{e.name}</b>
+            <time class="mono">{ymd(dbDate(e.created_at))}</time>
+            {admin && <button type="button" class="mono del" data-del={e.id}>숨기기</button>}
+          </div>
+          <p>{e.message}</p>
+        </li>
+      ))}
+    </ol>
+  </section>
+</Base>
+
+<style>
+  .page { max-width: 880px; padding-top: clamp(40px, 6vw, 88px); }
+  h1 {
+    margin: 10px 0 clamp(32px, 5vw, 56px);
+    font-family: var(--display);
+    font-weight: 650;
+    font-size: clamp(44px, 7vw, 104px);
+    letter-spacing: -.045em;
+    line-height: 1;
+  }
+  h1 sup { font-size: 13px; letter-spacing: 0; margin-left: 8px; vertical-align: top; }
+
+  .write { display: grid; gap: 8px; padding-bottom: 32px; border-bottom: 1px solid var(--ink); }
+  .write input, .write textarea {
+    font: inherit;
+    font-size: 15.5px;
+    padding: 12px 14px;
+    color: var(--ink);
+    background: var(--paper-2);
+    border: 1px solid var(--line);
+    border-radius: 2px;
+    outline: 0;
+    resize: vertical;
+  }
+  .write input[name='name'] { max-width: 240px; }
+  .write input:focus, .write textarea:focus { border-color: var(--ink-2); }
+  .hp { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
+  .send { display: flex; align-items: center; gap: 14px; }
+  .count { text-transform: none; }
+  .err { flex: 1; color: #b4532a; font-size: 14px; }
+  .send button {
+    font: inherit;
+    font-weight: 600;
+    padding: 10px 20px;
+    color: var(--paper);
+    background: var(--ink);
+    border: 0;
+    border-radius: 2px;
+    cursor: pointer;
+  }
+  .send button:disabled { opacity: .5; cursor: default; }
+
+  .list { list-style: none; margin: 0; padding: 0; }
+  .list li { padding: 22px 0; border-bottom: 1px solid var(--line); }
+  .who { display: flex; align-items: baseline; gap: 12px; margin-bottom: 6px; }
+  .who b { font-weight: 600; }
+  .del { margin-left: auto; text-transform: none; background: none; border: 0; padding: 0; color: var(--mute); cursor: pointer; }
+  .del:hover { color: #b4532a; }
+  .list p { margin: 0; color: var(--ink-2); line-height: 1.75; white-space: pre-wrap; overflow-wrap: anywhere; }
+</style>
+
+<script>
+  import { navigate } from 'astro:transitions/client';
+
+  document.addEventListener('astro:page-load', () => {
+    const form = document.querySelector<HTMLFormElement>('form[data-guestbook]');
+    if (!form) return;
+    const err = form.querySelector<HTMLElement>('[data-err]')!;
+    const count = form.querySelector<HTMLElement>('[data-count]')!;
+    const msg = form.querySelector('textarea')!;
+    const btn = form.querySelector('button')!;
+
+    // 이름은 다음에 다시 쓰지 않게 기억해 둔다
+    const nameInput = form.querySelector<HTMLInputElement>('input[name="name"]')!;
+    nameInput.value = localStorage.getItem('gb-name') ?? '';
+
+    msg.addEventListener('input', () => (count.textContent = `${msg.value.length} / 500`));
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      err.textContent = '';
+      btn.disabled = true;
+      const fd = new FormData(form);
+      const res = await fetch('/api/guestbook', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify(Object.fromEntries(fd)),
+      });
+      btn.disabled = false;
+      if (!res.ok) {
+        err.textContent = (await res.json().catch(() => ({}))).error ?? '남기지 못했어요.';
+        return;
+      }
+      localStorage.setItem('gb-name', String(fd.get('name')));
+      navigate(location.pathname, { history: 'replace' });
+    });
+
+    document.querySelectorAll<HTMLButtonElement>('[data-del]').forEach((b) =>
+      b.addEventListener('click', async () => {
+        if (!confirm('이 글을 숨길까요?')) return;
+        await fetch(`/api/guestbook?id=${b.dataset.del}`, { method: 'DELETE' });
+        navigate(location.pathname, { history: 'replace' });
+      }),
+    );
+  });
+</script>

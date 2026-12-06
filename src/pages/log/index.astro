@@ -1,0 +1,83 @@
+---
+import Base from '../../layouts/Base.astro';
+import { getLog, getWork, ymd } from '../../lib/site';
+import { isAdmin } from '../../lib/auth';
+
+export const prerender = false;
+
+const admin = isAdmin(Astro.cookies);
+const log = await getLog({ drafts: admin });
+const work = new Map((await getWork()).map((w) => [w.id, w]));
+const years = [...new Set(log.map((p) => p.data.date.getFullYear()))];
+---
+
+<Base title="기록" description="개발 기록">
+  <section class="wrap page">
+    <div class="top">
+      <h1>기록</h1>
+      {admin && <a class="write" href="/log/write">새 글 쓰기</a>}
+    </div>
+
+    {years.map((y) => (
+      <section class="year">
+        <h2 class="mono">{y}</h2>
+        <ol>
+          {log.filter((p) => p.data.date.getFullYear() === y).map((p) => (
+            <li>
+              <a href={`/log/${p.id}`}>
+                <time class="mono">{ymd(p.data.date).slice(5)}</time>
+                <span class="t">{p.data.title}{p.data.draft && <em class="draft mono">임시저장</em>}</span>
+                <span class="s">{p.data.summary}</span>
+                <span class="tags">
+                  {p.data.work.map((id) => work.get(id)).filter((w) => w !== undefined).map((w) => (
+                    <span class="tag mono" style={`--tone:${w.data.tone}`}>{w.data.title}</span>
+                  ))}
+                </span>
+              </a>
+            </li>
+          ))}
+        </ol>
+      </section>
+    ))}
+  </section>
+</Base>
+
+<style>
+  .page { padding-top: clamp(40px, 6vw, 88px); }
+  .top { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; }
+  .write { margin-bottom: clamp(40px, 6vw, 80px); padding: 10px 16px; background: var(--ink); color: var(--paper); font-size: 14px; font-weight: 600; }
+  .write:hover { opacity: .85; }
+  .draft { margin-left: 10px; font-style: normal; color: #b4532a; vertical-align: middle; }
+  h1 {
+    margin: 10px 0 clamp(40px, 6vw, 80px);
+    font-family: var(--display);
+    font-weight: 650;
+    font-size: clamp(44px, 7vw, 104px);
+    letter-spacing: -.045em;
+    line-height: 1;
+  }
+  .year { display: grid; grid-template-columns: repeat(12, 1fr); gap: var(--gap); border-top: 1px solid var(--ink); }
+  .year h2 { grid-column: 1 / span 2; margin: 0; padding-top: 18px; font-weight: 400; color: var(--ink); }
+  ol { grid-column: 3 / -1; list-style: none; margin: 0; padding: 0; }
+  li a {
+    display: grid;
+    grid-template-columns: 64px 1fr auto;
+    column-gap: var(--gap);
+    padding: 18px 0;
+    border-bottom: 1px solid var(--line);
+  }
+  time { padding-top: 6px; grid-row: span 2; }
+  .t { font-family: var(--display); font-weight: 600; font-size: clamp(20px, 2vw, 26px); letter-spacing: -.02em; }
+  .s { grid-column: 2; color: var(--ink-2); font-size: 15px; }
+  .tags { grid-column: 3; grid-row: 1 / span 2; display: flex; gap: 8px; align-self: center; }
+  .tag { display: inline-flex; align-items: center; gap: 6px; text-transform: none; }
+  .tag::before { content: ''; width: 7px; height: 7px; border-radius: 50%; background: var(--tone); }
+  li a:hover .t { text-decoration: underline; text-underline-offset: 6px; text-decoration-thickness: 1px; }
+
+  @media (max-width: 760px) {
+    .year { grid-template-columns: 1fr; }
+    .year h2, ol { grid-column: 1; }
+    li a { grid-template-columns: 52px 1fr; }
+    .tags { grid-column: 2; grid-row: auto; margin-top: 6px; }
+  }
+</style>

@@ -1,0 +1,187 @@
+---
+import Shot from './Shot.astro';
+import { host, pad2, period, type Work } from '../lib/site';
+
+interface Props {
+  work: Work[];
+}
+const { work } = Astro.props;
+---
+
+<ol class="stack">
+  {work.map((w, i) => (
+    <li class="card" style={`--tone:${w.data.tone};--i:${i}`}>
+      <a class="hit" href={`/work/${w.id}`} aria-label={w.data.title}></a>
+      <div class="top">
+        <span class="mono">{pad2(i + 1)}</span>
+        <span class="title" style={`view-transition-name:w-${w.id}`}>{w.data.title}</span>
+        <span class="meta">
+          <span class="mono">{period(w)}</span>
+          {w.data.url && <a class="ext" href={w.data.url} target="_blank" rel="noopener">{host(w.data.url)} ↗</a>}
+        </span>
+      </div>
+      <div class="sum">
+        {w.data.problem && <p class="prob">{w.data.problem}</p>}
+        <p class="sol">{w.data.problem && <span class="arrow" aria-hidden="true">→ </span>}{w.data.summary}</p>
+        {(w.data.facts ?? []).length > 0 && (
+          <ul class="facts">{(w.data.facts ?? []).map((x) => <li>{x}</li>)}</ul>
+        )}
+      </div>
+      {w.data.cover && (
+        <div class="media" data-kind={w.data.shot}>
+          <Shot src={w.data.cover} kind={w.data.shot} alt={`${w.data.title} 화면`} eager={i === 0} />
+        </div>
+      )}
+      <div class="bottom">
+        <span class="en">{w.data.en}</span>
+      </div>
+    </li>
+  ))}
+</ol>
+
+<style>
+  .stack { list-style: none; margin: 0; padding: 0; }
+
+  .card {
+    position: sticky;
+    top: calc(72px + var(--i) * 16px);
+    height: min(76svh, 720px);
+    min-height: 440px;
+    margin-bottom: 24px;
+    display: flex;
+    flex-direction: column;
+    padding: clamp(18px, 2.4vw, 32px);
+    color: #fff;
+    background-color: var(--tone);
+    background-image: radial-gradient(circle, rgb(255 255 255 / .16) 1.1px, transparent 1.4px);
+    background-size: 12px 12px;
+    overflow: hidden;
+    transform-origin: 50% 0;
+  }
+  .card:last-child { margin-bottom: 0; }
+
+  /* 카드 전체가 링크. 안쪽 외부 링크는 위로 올린다 */
+  .hit { position: absolute; inset: 0; z-index: 1; }
+  .ext { position: relative; z-index: 2; }
+
+  .top {
+    display: grid;
+    grid-template-columns: 44px 1fr auto;
+    gap: var(--gap);
+    align-items: baseline;
+    padding-bottom: 14px;
+    border-bottom: 1px solid rgb(255 255 255 / .28);
+  }
+  .top .mono { color: rgb(255 255 255 / .7); }
+  .title { width: fit-content; font-family: var(--display); font-weight: 600; font-size: clamp(18px, 1.6vw, 22px); letter-spacing: -.02em; }
+
+  .sum { max-width: 460px; margin: 22px 0 0 calc(44px + var(--gap)); }
+  .sum p { margin: 0; }
+  .prob { font-size: 14.5px; line-height: 1.6; color: rgb(255 255 255 / .62); }
+  .sol {
+    margin-top: 8px !important;
+    font-family: var(--display);
+    font-weight: 550;
+    font-size: clamp(17px, 1.5vw, 21px);
+    line-height: 1.5;
+    letter-spacing: -.02em;
+  }
+  .arrow { color: rgb(255 255 255 / .55); }
+  .facts { list-style: none; display: flex; flex-wrap: wrap; gap: 6px; margin: 18px 0 0; padding: 0; }
+  .facts li {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    padding: 4px 10px;
+    border: 1px solid rgb(255 255 255 / .32);
+    border-radius: 99px;
+    color: rgb(255 255 255 / .9);
+  }
+
+  /* 실제 화면: 오른쪽에 놓고 아래로 넘치게 */
+  .media {
+    position: absolute;
+    right: clamp(18px, 3vw, 44px);
+    top: 96px;
+    bottom: -2px;
+    width: 54%;
+    display: flex;
+    align-items: flex-start;
+    justify-content: center;
+    pointer-events: none;
+    transition: transform .7s var(--ease);
+  }
+  .media[data-kind='desktop'] :global(.shot) { width: 100%; }
+  .media[data-kind='mobile'] { bottom: -18%; }
+  .media[data-kind='icon'] { align-items: center; padding-bottom: 6%; }
+  .media[data-kind='icon'] :global(.shot) { width: min(46%, 300px); }
+  .card:hover .media { transform: translateY(-10px); }
+  .bottom, .top, .sum { position: relative; z-index: 2; pointer-events: none; }
+  .top .ext { pointer-events: auto; }
+  .en { text-shadow: 0 2px 30px rgb(0 0 0 / .25); }
+
+  .bottom { margin-top: auto; display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; }
+  .en {
+    font-family: var(--display);
+    font-weight: 650;
+    font-size: clamp(56px, 11vw, 188px);
+    line-height: .82;
+    letter-spacing: -.055em;
+    margin-left: -.04em;
+    transition: transform .6s var(--ease);
+  }
+  .meta { display: flex; gap: 18px; align-items: baseline; }
+  .side { display: none; flex-direction: column; align-items: flex-end; gap: 12px; padding-bottom: 6px; }
+  .chips { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+  .chips li {
+    font-family: var(--mono);
+    font-size: 11.5px;
+    padding: 3px 9px;
+    border: 1px solid rgb(255 255 255 / .35);
+    border-radius: 99px;
+    color: rgb(255 255 255 / .85);
+  }
+  .ext { font-family: var(--mono); font-size: 13px; color: #fff; border-bottom: 1px solid rgb(255 255 255 / .5); }
+  .ext:hover { border-bottom-color: #fff; }
+
+  @media (hover: hover) {
+    .card:hover .en { transform: translateX(10px); }
+  }
+
+  @media (max-width: 760px) {
+    .card { height: 74svh; min-height: 460px; top: calc(64px + var(--i) * 10px); }
+    .media { top: auto; bottom: -2px; left: 18px; right: 18px; width: auto; height: 46%; align-items: flex-end; }
+    .media[data-kind='desktop'] :global(.shot) { width: 100%; }
+    .media[data-kind='mobile'] { bottom: -30%; height: 70%; }
+    .ext { display: none; }
+    .top { grid-template-columns: 28px 1fr auto; }
+    .sum { margin-left: 0; }
+    .bottom { flex-direction: column; align-items: flex-start; }
+    .side { align-items: flex-start; }
+    .chips { justify-content: flex-start; }
+  }
+</style>
+
+<script>
+  // 뒤 카드가 덮을수록 앞 카드는 살짝 작아지고 어두워진다
+  let cards: HTMLElement[] = [];
+  let raf = 0;
+  const update = () => {
+    raf = 0;
+    cards.forEach((card, i) => {
+      const next = cards[i + 1];
+      if (!next) return;
+      const a = card.getBoundingClientRect();
+      const b = next.getBoundingClientRect();
+      const p = Math.min(1, Math.max(0, 1 - (b.top - a.top) / a.height));
+      card.style.transform = `scale(${1 - p * 0.05})`;
+      card.style.filter = `brightness(${1 - p * 0.35})`;
+    });
+  };
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    addEventListener('scroll', () => { if (cards.length && !raf) raf = requestAnimationFrame(update); }, { passive: true });
+    document.addEventListener('astro:page-load', () => {
+      cards = [...document.querySelectorAll<HTMLElement>('.stack .card')];
+      update();
+    });
+  }
+</script>

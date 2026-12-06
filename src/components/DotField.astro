@@ -120,7 +120,11 @@
 
       // 앞의 두 단계는 같은 크기·같은 왼쪽 끝을 써서 "still"은 그대로 두고 "im"만 "I’m"으로 바뀌게 한다
       const o = makeCanvas();
-      const [a, b, c0] = STAGES.map((s) => s[0]);
+      const [a0, b0, c0] = STAGES.map((s) => s[0]);
+      // 세로로 긴 화면에서는 두 줄로 나눠 크게 보이게
+      const tall = w < h;
+      const a = tall ? ['stillim', '.dev'] : a0;
+      const b = tall ? ['still I’m', 'dev'] : b0;
       // 세로로 긴 화면에서는 마지막 문장을 세 줄로
       const c = w < h ? ['Still,', 'I am', 'developer.'] : c0;
       const px = Math.min(fit(o, a), fit(o, b));

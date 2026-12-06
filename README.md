@@ -54,12 +54,12 @@ npm run new -- "글 제목" --work puppeteer,dots  # 관련 작업 태그
 - 개발 서버(`npm run dev`)의 관리자 비밀번호는 `dev`
 - 기존 파일 글(`src/content/log/*.md`)과 `npm run new`도 그대로 쓸 수 있다
 
-배포(다른 서비스와 같은 홈 서버, pm2 + nginx):
+배포(다른 서비스와 같은 홈 서버, pm2 + nginx). 커밋하고 push 한 뒤:
 
 ```bash
-npm ci && npm run build
-cp .env.example .env   # 값 채우기
-pm2 start dist/server/entry.mjs --name stillim --time --node-args="--env-file=.env --disable-warning=ExperimentalWarning"
+bash deploy/deploy.sh   # 서버에서 git pull → 빌드 → pm2 재시작 → 주요 페이지 확인
 ```
+
+서버 처음 설정은 `.env.example`을 `.env`로 복사해 채우고 `pm2 start dist/server/entry.mjs --name stillim --time --node-args="--env-file=.env"`.
 
 nginx는 `stillim.dev`를 `127.0.0.1:3280`으로 넘기면 된다. `DATA_DIR`(DB, 업로드 이미지)를 백업한다.

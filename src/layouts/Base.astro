@@ -9,9 +9,10 @@ interface Props {
   title?: string;
   description?: string;
   image?: string;
+  noindex?: boolean;
 }
 
-const { title, image = '/og.png', description = '임세준(Lim Se Jun)의 서비스, 도구, 개발 기록' } = Astro.props;
+const { title, noindex = false, image = '/og.png', description = '임세준(Lim Se Jun)의 서비스, 도구, 개발 기록' } = Astro.props;
 const fullTitle = title ? `${title} — stillim` : 'stillim · 임세준(Lim Se Jun)';
 const path = Astro.url.pathname;
 const year = new Date().getFullYear();
@@ -26,6 +27,8 @@ const umami = import.meta.env.PUBLIC_UMAMI_ID;
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{fullTitle}</title>
     <meta name="description" content={description} />
+    <link rel="canonical" href={new URL(Astro.url.pathname, Astro.site)} />
+    {noindex && <meta name="robots" content="noindex, nofollow" />}
     <meta property="og:title" content={fullTitle} />
     <meta property="og:description" content={description} />
     <meta property="og:type" content="website" />

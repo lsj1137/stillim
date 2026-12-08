@@ -8,7 +8,7 @@ const admin = isAdmin(Astro.cookies);
 const next = Astro.url.searchParams.get('next') || '/log';
 ---
 
-<Base title="관리">
+<Base title="관리" noindex>
   <section class="wrap box">
     {admin ? (
       <>

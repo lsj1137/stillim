@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /log/write
+Disallow: /api/
+Disallow: /umami/
+
+Sitemap: https://stillim.dev/sitemap.xml

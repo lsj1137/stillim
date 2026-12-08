@@ -36,6 +36,9 @@ const umami = import.meta.env.PUBLIC_UMAMI_ID;
     <meta name="theme-color" content="#eeece6" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#12110f" media="(prefers-color-scheme: dark)" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="/favicon-32.png" sizes="32x32" type="image/png" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <ClientRouter />
     {umami && <script is:inline defer src="/umami/script.js" data-website-id={umami} data-host-url="/umami" data-domains="stillim.dev"></script>}
@@ -43,7 +46,7 @@ const umami = import.meta.env.PUBLIC_UMAMI_ID;
   <body>
     <header class="top wrap">
       <a href="/" class="mark" aria-label="stillim 홈">
-        <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span class="dots" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
         stillim
       </a>
       <nav aria-label="주 메뉴">
@@ -106,12 +109,13 @@ const umami = import.meta.env.PUBLIC_UMAMI_ID;
     font-size: 19px;
     letter-spacing: -.03em;
   }
-  .dots { display: grid; grid-template-columns: repeat(3, 4px); gap: 2px; }
-  .dots i { width: 4px; height: 4px; border-radius: 50%; background: currentColor; opacity: .25; transition: opacity .3s; }
-  .dots i:nth-child(1) { opacity: 1; }
+  /* 아이콘과 같은 2x2. 마지막 점 하나만 켜져 있다(stillim.dev 의 마침표) */
+  .dots { display: grid; grid-template-columns: repeat(2, 6px); gap: 2px; }
+  .dots i { width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .36; transition: opacity .3s; }
+  .dots i:nth-child(4) { opacity: 1; }
   .mark:hover .dots i { opacity: 1; }
-  .mark:hover .dots i:nth-child(2) { transition-delay: .06s; }
-  .mark:hover .dots i:nth-child(3) { transition-delay: .12s; }
+  .mark:hover .dots i:nth-child(2), .mark:hover .dots i:nth-child(3) { transition-delay: .06s; }
+  .mark:hover .dots i:nth-child(1) { transition-delay: .12s; }
 
   nav { display: flex; gap: clamp(14px, 2.4vw, 32px); font-size: 14.5px; }
   nav a { color: var(--ink-2); }

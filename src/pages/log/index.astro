@@ -11,7 +11,7 @@ const work = new Map((await getWork()).map((w) => [w.id, w]));
 const years = [...new Set(log.map((p) => p.data.date.getFullYear()))];
 ---
 
-<Base title="기록" description="개발 기록">
+<Base title="기록 · 개발 블로그" description="웹 개발자 임세준의 개발 기록.">
   <section class="wrap page">
     <div class="top">
       <h1>기록</h1>

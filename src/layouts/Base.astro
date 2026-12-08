@@ -12,8 +12,35 @@ interface Props {
   noindex?: boolean;
 }
 
-const { title, noindex = false, image = '/og.png', description = '임세준(Lim Se Jun)의 서비스, 도구, 개발 기록' } = Astro.props;
-const fullTitle = title ? `${title} — stillim` : 'stillim · 임세준(Lim Se Jun)';
+const { title, noindex = false, image = '/og.png', description = '웹 개발자 임세준(Lim Se Jun)의 포트폴리오. 퍼피티어, 마이리틀 스마트팜, 열차타자 등 직접 만든 서비스와 개발 기록.' } = Astro.props;
+const fullTitle = title ? `${title} — 임세준 · stillim` : '임세준 (Lim Se Jun) · 풀스택 개발자 포트폴리오 — stillim';
+
+// 검색엔진용 사람·사이트 정보 (구조화 데이터)
+const ld = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': 'Person',
+      '@id': 'https://stillim.dev/#me',
+      name: '임세준',
+      alternateName: ['Lim Se Jun', 'Sejun Lim', 'stillim'],
+      jobTitle: '풀스택 웹 개발자',
+      url: 'https://stillim.dev',
+      image: 'https://stillim.dev/me.jpg',
+      sameAs: ['https://github.com/lsj1137'],
+      knowsAbout: ['웹 개발', '풀스택 개발', 'AI 에이전트', 'TypeScript', 'React', 'Next.js', 'Spring', 'Node.js'],
+    },
+    {
+      '@type': 'WebSite',
+      '@id': 'https://stillim.dev/#site',
+      url: 'https://stillim.dev',
+      name: 'stillim.dev',
+      alternateName: '임세준 개발자 포트폴리오',
+      inLanguage: 'ko',
+      author: { '@id': 'https://stillim.dev/#me' },
+    },
+  ],
+};
 const path = Astro.url.pathname;
 const year = new Date().getFullYear();
 // Umami 방문 통계. 서버 .env 의 PUBLIC_UMAMI_ID 가 있을 때만 붙는다 (nginx 가 /umami/ 를 Umami 로 넘긴다)
@@ -44,6 +71,7 @@ const umami = import.meta.env.PUBLIC_UMAMI_ID;
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <ClientRouter />
+    <script type="application/ld+json" set:html={JSON.stringify(ld)} />
     {umami && <script is:inline defer src="/umami/script.js" data-website-id={umami} data-host-url="/umami" data-domains="stillim.dev"></script>}
   </head>
   <body>
